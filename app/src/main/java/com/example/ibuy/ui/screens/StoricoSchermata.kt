@@ -94,6 +94,7 @@ fun StoricoSchermata(
                 ) { prodotto ->
                     AnnuncioCard(
                         prodotto = prodotto,
+                        dataVendita = prodotto.createdAt.take(10),
                         onClick = {}
                     )
                 }

@@ -8,6 +8,7 @@ import com.example.ibuy.data.remote.CategoryEntryDto
 import com.example.ibuy.data.remote.DeliveryDto
 import com.example.ibuy.data.remote.IBuyRemoteDataSource
 import com.example.ibuy.data.remote.ListingInputDto
+import com.example.ibuy.data.remote.PickupLocationDto
 import com.example.ibuy.data.remote.PublicUserDto
 import com.example.ibuy.data.remote.PurchaseConfirmationDto
 
@@ -96,8 +97,10 @@ class AnnunciRepository(
             }
             DeliveryDto(
                 method = ModalitaConsegna.A_MANO,
-                latitude = latitude,
-                longitude = longitude
+                pickup = PickupLocationDto(
+                    latitude = latitude,
+                    longitude = longitude
+                )
             )
         } else {
             DeliveryDto(method = ModalitaConsegna.PER_POSTA)

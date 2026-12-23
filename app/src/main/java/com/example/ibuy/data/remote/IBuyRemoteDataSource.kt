@@ -1,5 +1,6 @@
 package com.example.ibuy.data.remote
 
+import android.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -49,8 +50,10 @@ class IBuyRemoteDataSource(
         if (response.status.isSuccess()) {
             return response.body()
         }
-        val erroreApi = runCatching { response.body<ApiErrorDto>() }.getOrNull()//serve a non far restituire null senza far crashare l'app in caso  il server non mandi alcun JSON
-        val dettaglio = erroreApi?.details?.values?.joinToString(" ")
+        val erroreApi = runCatching { response.body<ApiErrorDto>() }.getOrNull()//serve a non far restituire null senza far crashare l'app in caso il server non mandi alcun JSON
+        val dettaglio = erroreApi?.details?.entries?.joinToString("\n") { (campo, msg) ->
+            "$campo: $msg"
+        }
         val messaggio = dettaglio?.takeIf { it.isNotBlank() }//se dettaglio è null scrive ERRORE server HTTP 400
             ?: erroreApi?.message
             ?: "Errore server HTTP ${response.status.value}"
@@ -127,6 +130,7 @@ class IBuyRemoteDataSource(
 
     // 6. Creazione nuova inserzione (POST /listings)
     suspend fun creaAnnuncio(sessionId: String, input: ListingInputDto): ListingDto {
+        Log.d("IBUY_DEBUG", "DELIVERY INVIATO: ${input.delivery}")
         val response = client.post("$baseUrl/listings") {
             header("x-session-id", sessionId)
             contentType(ContentType.Application.Json)

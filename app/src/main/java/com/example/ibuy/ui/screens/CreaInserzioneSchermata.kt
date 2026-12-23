@@ -1,6 +1,9 @@
 package com.example.ibuy.ui.screens
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -54,9 +57,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.ibuy.data.local.BozzaInserzione
 import com.example.ibuy.data.model.ModalitaConsegna
 import com.example.ibuy.data.remote.CategoryEntryDto
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import java.io.ByteArrayOutputStream
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -73,7 +80,9 @@ fun CreaInserzioneSchermata(
         prezzo: Double,
         categoriaId: String,
         modalitaConsegna: String,
-        immagineBase64: String
+        immagineBase64: String,
+        latitudine: Double?,
+        longitudine: Double?
     ) -> Unit,
     onTornaIndietro: () -> Unit,
     modifier: Modifier = Modifier
@@ -98,6 +107,48 @@ fun CreaInserzioneSchermata(
         mutableStateOf(base64ToBitmap(bozzaIniziale?.immagineBase64))
     }
     var erroreLocale by remember { mutableStateOf<String?>(null) }
+
+    var latitudine by remember { mutableStateOf<Double?>(null) }
+    var longitudine by remember { mutableStateOf<Double?>(null) }
+    var statoPosizione by remember { mutableStateOf<String?>(null) }
+
+    val fusedLocationClient = remember(context) {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun recuperaPosizione() {
+        statoPosizione = "Ricerca posizione in corso..."
+        fusedLocationClient
+            .getCurrentLocation(
+                Priority.PRIORITY_HIGH_ACCURACY,
+                CancellationTokenSource().token
+            )
+            .addOnSuccessListener { location ->
+                if (location != null) {
+                    latitudine = location.latitude
+                    longitudine = location.longitude
+                    statoPosizione = "Posizione acquisita: %.4f, %.4f".format(location.latitude, location.longitude)
+                } else {
+                    statoPosizione = "Impossibile ottenere la posizione. Assicurati che il GPS sia attivo."
+                }
+            }
+            .addOnFailureListener { e ->
+                statoPosizione = "Errore durante il calcolo della posizione: ${e.message}"
+            }
+    }
+
+    val permessoPosizioneLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permessi ->
+        val concesso = permessi[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permessi[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (concesso) {
+            recuperaPosizione()
+        } else {
+            statoPosizione = "Permesso di localizzazione negato."
+        }
+    }
 
     // Salva automaticamente la bozza nel DataStore quando cambia un campo
     LaunchedEffect(titolo, descrizione, prezzo, categoriaSelezionata, modalitaSelezionata, immagineBase64) {
@@ -204,8 +255,8 @@ fun CreaInserzioneSchermata(
 
             OutlinedTextField(
                 value = titolo,
-                onValueChange = { titolo = it },
-                label = { Text("Titolo prodotto") },
+                onValueChange = { if (it.length <= 30) titolo = it },
+                label = { Text("Titolo prodotto (${titolo.length}/30)") },
                 placeholder = { Text("Es. Libro Algoritmi e Strutture Dati") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -213,8 +264,8 @@ fun CreaInserzioneSchermata(
 
             OutlinedTextField(
                 value = descrizione,
-                onValueChange = { descrizione = it },
-                label = { Text("Descrizione") },
+                onValueChange = { if (it.length <= 1000) descrizione = it },
+                label = { Text("Descrizione (${descrizione.length}/1000)") },
                 placeholder = { Text("Descrivi condizioni e dettagli dell'articolo") },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
@@ -269,6 +320,49 @@ fun CreaInserzioneSchermata(
                 Text(text = "Consegna a mano")
             }
 
+            if (modalitaSelezionata == ModalitaConsegna.A_MANO) {
+                OutlinedButton(
+                    onClick = {
+                        val haFine = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val haCoarse = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+
+                        if (haFine || haCoarse) {
+                            recuperaPosizione()
+                        } else {
+                            permessoPosizioneLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (latitudine != null && longitudine != null) {
+                            "Aggiorna posizione di ritiro"
+                        } else {
+                            "Usa la mia posizione attuale"
+                        }
+                    )
+                }
+
+                statoPosizione?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -305,6 +399,10 @@ fun CreaInserzioneSchermata(
                         categoriaSelezionata.isBlank() -> {
                             erroreLocale = "Seleziona una categoria."
                         }
+                        modalitaSelezionata == ModalitaConsegna.A_MANO &&
+                                (latitudine == null || longitudine == null) -> {
+                            erroreLocale = "Acquisisci la posizione attuale per la consegna a mano."
+                        }
                         else -> {
                             erroreLocale = null
                             onPubblica(
@@ -313,7 +411,9 @@ fun CreaInserzioneSchermata(
                                 prezzoNumerico,
                                 categoriaSelezionata,
                                 modalitaSelezionata,
-                                immagineBase64
+                                immagineBase64,
+                                if (modalitaSelezionata == ModalitaConsegna.A_MANO) latitudine else null,
+                                if (modalitaSelezionata == ModalitaConsegna.A_MANO) longitudine else null
                             )
                         }
                     }
@@ -347,7 +447,7 @@ private fun uriToBitmapAndBase64(context: Context, uri: Uri): Pair<Bitmap, Strin
         val bitmapOriginale = BitmapFactory.decodeByteArray(bytesOriginali, 0, bytesOriginali.size)
             ?: return null
 
-        val maxLato = 800
+        val maxLato = 640
         val scala = minOf(
             maxLato.toFloat() / bitmapOriginale.width,
             maxLato.toFloat() / bitmapOriginale.height,
@@ -355,11 +455,32 @@ private fun uriToBitmapAndBase64(context: Context, uri: Uri): Pair<Bitmap, Strin
         )
         val larghezza = (bitmapOriginale.width * scala).toInt().coerceAtLeast(1)
         val altezza = (bitmapOriginale.height * scala).toInt().coerceAtLeast(1)
-        val bitmapRidimensionata = Bitmap.createScaledBitmap(bitmapOriginale, larghezza, altezza, true)
+        var bitmapRidimensionata = Bitmap.createScaledBitmap(bitmapOriginale, larghezza, altezza, true)
 
-        val outputStream = ByteArrayOutputStream()
-        bitmapRidimensionata.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)
-        val base64 = Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
+        val maxBase64Length = 75_000
+        var qualita = 75
+        var base64: String
+
+        while (true) {
+            val outputStream = ByteArrayOutputStream()
+            bitmapRidimensionata.compress(Bitmap.CompressFormat.JPEG, qualita, outputStream)
+            base64 = Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
+
+            if (base64.length <= maxBase64Length) break
+
+            if (qualita > 30) {
+                qualita -= 15
+            } else {
+                val nuovaLarghezza = (bitmapRidimensionata.width * 0.8f).toInt().coerceAtLeast(1)
+                val nuovaAltezza = (bitmapRidimensionata.height * 0.8f).toInt().coerceAtLeast(1)
+                bitmapRidimensionata = Bitmap.createScaledBitmap(
+                    bitmapRidimensionata,
+                    nuovaLarghezza,
+                    nuovaAltezza,
+                    true
+                )
+            }
+        }
 
         bitmapRidimensionata to base64
     }.getOrNull()

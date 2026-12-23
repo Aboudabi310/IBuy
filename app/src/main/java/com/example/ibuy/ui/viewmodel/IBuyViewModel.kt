@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ibuy.data.local.BozzaInserzione
 import com.example.ibuy.data.local.IBuyDatabase
 import com.example.ibuy.data.local.ProfiloLocalDataSource
 import com.example.ibuy.data.local.profiloDataStore
@@ -102,13 +103,35 @@ class IBuyViewModel(application: Application) : AndroidViewModel(application) {
     var testoTerminiVenditore by mutableStateOf<String?>(null)
         private set
 
+    var bozzaInserzione by mutableStateOf<BozzaInserzione?>(null)
+        private set
+
     init {
         viewModelScope.launch {
             profiloRepo.profiloFlow.collect { nuovoProfilo ->
                 profilo = nuovoProfilo
             }
         }
+        viewModelScope.launch {
+            localProfilo.bozzaInserzioneFlow.collect { bozza ->
+                if (bozzaInserzione == null) bozzaInserzione = bozza
+            }
+        }
         caricaDatiIniziali()
+    }
+
+    fun salvaBozzaInserzione(bozza: BozzaInserzione) {
+        bozzaInserzione = bozza
+        viewModelScope.launch {
+            runCatching { localProfilo.salvaBozzaInserzione(bozza) }
+        }
+    }
+
+    fun svuotaBozzaInserzione() {
+        bozzaInserzione = null
+        viewModelScope.launch {
+            runCatching { localProfilo.svuotaBozzaInserzione() }
+        }
     }
 
     fun caricaDatiIniziali() {
@@ -209,6 +232,7 @@ class IBuyViewModel(application: Application) : AndroidViewModel(application) {
                     .distinctBy { it.id }
                 mieiAnnunci = (listOf(nuovoAnnuncio) + mieiAnnunci)
                     .distinctBy { it.id }
+                svuotaBozzaInserzione()
                 onSuccess()
             } catch (e: CancellationException) {
                 throw e

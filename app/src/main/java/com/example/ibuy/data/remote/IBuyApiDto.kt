@@ -93,13 +93,19 @@ data class PublicUserDto(
 // 2. LISTINGS (Annunci)
 // =====================================================================
 
+// Sotto-oggetto "pickup" dentro DeliveryDto (solo quando method = "pickup")
+@Serializable
+data class PickupLocationDto(
+    val latitude: Double,
+    val longitude: Double
+)
+
 // Chiamate: POST /listings [USCITA]  e  GET /listings/{listingId} / POST /listings [ENTRATA]
 // Direzione: Entrambe -> Sotto-oggetto "delivery" dentro ogni annuncio
 @Serializable
 data class DeliveryDto(
     val method: String, // "mail" oppure "pickup"
-    val latitude: Double? = null,
-    val longitude: Double? = null
+    val pickup: PickupLocationDto? = null
 )
 
 // Chiamate: GET /listings/{listingId} (Get a listing)  e  POST /listings (Create a listing)
@@ -126,8 +132,8 @@ data class ListingDto( //listing = annuncio
         price = price,
         image = image,
         deliveryMethod = delivery.method,
-        latitude = delivery.latitude,
-        longitude = delivery.longitude,
+        latitude = delivery.pickup?.latitude,
+        longitude = delivery.pickup?.longitude,
         createdAt = createdAt
     )
 }

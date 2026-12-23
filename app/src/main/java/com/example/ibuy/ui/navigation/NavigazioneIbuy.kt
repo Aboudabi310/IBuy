@@ -26,6 +26,7 @@ import com.example.ibuy.data.model.ModalitaConsegna
 import com.example.ibuy.ui.screens.CartaCreditoSchermata
 import com.example.ibuy.ui.screens.CreaInserzioneSchermata
 import com.example.ibuy.ui.screens.DettagliSchermata
+import com.example.ibuy.ui.screens.EliminaAnnuncioAttivoSchermata
 import com.example.ibuy.ui.screens.FiltriSchermata
 import com.example.ibuy.ui.screens.MieiAnnunciSchermata
 import com.example.ibuy.ui.screens.ProfiloSchermata
@@ -37,6 +38,7 @@ import com.example.ibuy.ui.viewmodel.IBuyViewModel
 sealed interface SchermataIBuy {
     data object Vetrina : SchermataIBuy
     data class Dettagli(val prodottoId: Int) : SchermataIBuy
+    data class EliminaAnnuncio(val prodottoId: Int) : SchermataIBuy
     data class ConfermaAcquisto(
         val titoloProdotto: String,
         val modalitaConsegna: String,
@@ -178,7 +180,9 @@ fun NavigazioneIBuy(
                     categorie = viewModel.categorieDisponibili,
                     isLoading = viewModel.isCreazioneLoading,
                     messaggioErrore = viewModel.erroreCreazione,
-                    onPubblica = { titolo, descrizione, prezzo, categoriaId, modalitaConsegna, immagineBase64 ->
+                    bozzaIniziale = viewModel.bozzaInserzione,
+                    onSalvaBozza = { bozza -> viewModel.salvaBozzaInserzione(bozza) },
+                    onPubblica = { titolo, descrizione, prezzo, categoriaId, modalitaConsegna, immagineBase64, latitudine, longitudine ->
                         viewModel.pubblicaAnnuncio(
                             titolo = titolo,
                             descrizione = descrizione,
@@ -186,6 +190,8 @@ fun NavigazioneIBuy(
                             categoriaId = categoriaId,
                             modalitaConsegna = modalitaConsegna,
                             immagineBase64 = immagineBase64,
+                            latitude = latitudine,
+                            longitude = longitudine,
                             onSuccess = { tornaIndietro() }
                         )
                     },
@@ -282,7 +288,22 @@ fun NavigazioneIBuy(
                     },
                     onTornaIndietro = { tornaIndietro() },
                     onSelezionaAnnuncio = { prodottoId ->
-                        apriSchermata(SchermataIBuy.Dettagli(prodottoId))
+                        apriSchermata(SchermataIBuy.EliminaAnnuncio(prodottoId))
+                    }
+                )
+            }
+
+            is SchermataIBuy.EliminaAnnuncio -> {
+                val prodotto = viewModel.mieiAnnunci.find { it.id == schermataAttuale.prodottoId }
+                    ?: viewModel.annunciAttuali.find { it.id == schermataAttuale.prodottoId }
+
+                EliminaAnnuncioAttivoSchermata(
+                    prodotto = prodotto,
+                    onTornaIndietro = { tornaIndietro() },
+                    onElimina = { listingId ->
+                        viewModel.ritiraAnnuncio(listingId) {
+                            tornaIndietro()
+                        }
                     }
                 )
             }
