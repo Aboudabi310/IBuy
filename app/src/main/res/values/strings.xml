@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">iBuy</string>
-    <string name="mapbox_access_token" translatable="false">pk.eyJ1IjoiYWJvdWRhYmkzMTAiLCJhIjoiY214eXJuMzVwMDJxMzJ6b2VwOTYwN3o2MCJ9.sPMkll5RNro1rX04O_sLOw</string>
+    <string name="mapbox_access_token" translatable="false"></string>
 </resources>
